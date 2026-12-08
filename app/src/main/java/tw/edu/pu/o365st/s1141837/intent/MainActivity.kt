@@ -17,6 +17,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -49,7 +53,15 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MainScreen(modifier: Modifier = Modifier) {
     // 取得 Compose 目前的 Context
+    val cameraPermissionState = rememberPermissionState(
+        android.Manifest.permission.CAMERA
+    )
+
     val context = LocalContext.current
+    var hasRequestedPermission by remember {
+        mutableStateOf(false)
+    }
+
 
     Column(
         modifier = modifier.fillMaxSize(),
@@ -100,41 +112,66 @@ fun MainScreen(modifier: Modifier = Modifier) {
             Text("開啟本 App 設定頁")
         }
 
-        val cameraPermissionState = rememberPermissionState(
-            android.Manifest.permission.CAMERA
-        )
-        if (cameraPermissionState.status.isGranted) {
-            // 已授權：純顯示文字或相機畫面，不需要按鈕
-            Text("✅ 權限已允許，可以使用相機！")
-        } else {
-            // 未授權：顯示請求按鈕
-            Button(
-                onClick = { cameraPermissionState.launchPermissionRequest() }
-            ) {
-                Text("請求相機權限")
+        when {
+            // 情況 A：已授權
+            cameraPermissionState.status.isGranted -> {
+                Text("✅ 權限已允許，可以使用相機！")
             }
-            when {
-                // 情況 A：已授權
-                cameraPermissionState.status.isGranted -> {
-                    Text("✅ 權限已允許，可以使用相機！")
+
+            // 情況 B：使用者點過拒絕 (Rationale = true)
+            // 代表需要向使用者解釋為什麼需要這個權限，再讓他們點一次
+            cameraPermissionState.status.shouldShowRationale -> {
+                Text("⚠️ 需要相機權限才能自拍及辨識。")
+                Spacer(modifier = Modifier.height(16.dp))
+                Button(
+                    onClick = {
+                        hasRequestedPermission = true
+                        cameraPermissionState.launchPermissionRequest()
+                    }
+                ) {
+                    Text("再次請求授權")
                 }
 
-                // 情況 B：使用者點過拒絕 (Rationale = true)
-                // 代表需要向使用者解釋為什麼需要這個權限，再讓他們點一次
-                cameraPermissionState.status.shouldShowRationale -> {
-                    Text("⚠️ 需要相機權限才能自拍及辨識。")
+            }
+
+            else -> {
+                if (!hasRequestedPermission) {
+                    // C-1：初次開啟 App
+                    Button(
+                        onClick = {
+                            hasRequestedPermission = true
+                            cameraPermissionState.launchPermissionRequest()
+                        }
+                    ) {
+                        Text("請求相機權限")
+                    }
+                } else {
+                    // C-2：點擊過請求但 shouldShowRationale 仍為 false -> 代表被「永久拒絕」
+                    Text("❌ 相機權限已被永久關閉，請前往系統設定手動開啟。")
                     Spacer(modifier = Modifier.height(16.dp))
                     Button(
-                        onClick = { cameraPermissionState.launchPermissionRequest() }
+                        onClick = {
+                            // 開啟手機系統設定頁面
+                            val intent = Intent().apply {
+                                action = Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+                                data = Uri.fromParts(
+                                    "package",
+                                    context.packageName,
+                                    null
+                                )
+                            }
+                            context.startActivity(intent)
+                        }
                     ) {
-                        Text("再次請求授權")
+                        Text("前往系統設定開啟")
                     }
-
                 }
+
             }
         }
     }
 }
+
 
 
 
